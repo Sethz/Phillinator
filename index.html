@@ -292,6 +292,40 @@ input[type=search]{width:100%;height:46px;border-radius:12px;border:1.5px solid 
 .splitopt small{color:var(--mut);font-size:14px}
 .splitopt[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
 
+/* Motivation: Zitat, Serie, Erfolge */
+.quote{position:relative;display:block;width:100%;text-align:left;background:var(--card);border-radius:14px;padding:12px 40px 12px 16px;margin:0 0 12px;border-left:4px solid var(--acc)}
+.quote .qt{display:block;font-size:17px;line-height:1.35;font-weight:500;text-wrap:pretty}
+.quote .qo{display:block;font-size:13px;color:var(--mut);margin-top:4px;line-height:1.35}
+.quote .qa{display:block;font-size:13px;color:var(--mut);margin-top:6px;font-weight:600}
+.quote .qn{position:absolute;right:12px;top:12px;width:18px;height:18px;color:var(--mut);opacity:.7}
+.quote .qn svg{width:18px;height:18px}
+.streak{display:inline-flex;align-items:center;gap:3px;margin-left:8px;color:#df6f12;font-weight:600;white-space:nowrap}
+.streak svg{width:15px;height:15px}
+.wk-ms{position:relative;flex:1 1 100%;display:flex;align-items:center;gap:10px;text-align:left;background:var(--card);border-radius:12px;padding:6px 12px 9px 6px;overflow:hidden}
+.wk-ms.static{margin:10px 0 4px}
+.wk-ms b{display:block;font-size:15px;line-height:1.2}
+.wk-ms small{display:block;font-size:13px;color:var(--mut);line-height:1.3}
+.wk-ms i{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--line)}
+.wk-ms i::after{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--p);background:var(--c,var(--acc));border-radius:0 2px 2px 0}
+.badge{display:block;width:64px;height:64px;flex:none}
+.badge.xs{width:40px;height:40px}
+.badge.big{width:76px;height:76px}
+.msgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 4px;margin:6px 0 4px}
+@media (max-width:360px){.msgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.ms{display:flex;flex-direction:column;align-items:center;text-align:center;padding:8px 2px;border-radius:12px;min-width:0}
+.ms b{font-size:13px;line-height:1.2;margin-top:4px;font-weight:600;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:break-word;max-width:100%}
+.ms small{font-size:12px;color:var(--mut);line-height:1.2;font-variant-numeric:tabular-nums}
+.ms:not(.on) .badge{opacity:.85}
+.ms:not(.on) b{color:var(--mut)}
+.msnew{display:flex;align-items:center;gap:14px;background:var(--card);border-radius:16px;padding:10px 14px 10px 10px;margin:10px 0;animation:pop .5s cubic-bezier(.2,1.5,.4,1) both}
+.msnew b{display:block;font:700 22px/1.1 "Barlow Condensed",sans-serif}
+.msnew span{display:block;font-size:14px;color:var(--mut);line-height:1.35;margin-top:2px}
+@keyframes pop{0%{opacity:0;transform:scale(.6)}100%{opacity:1;transform:none}}
+.confetti{position:absolute;left:0;right:0;top:0;height:340px;overflow:hidden;pointer-events:none;z-index:2}
+.confetti i{position:absolute;top:-24px;border-radius:2px;opacity:0;animation:fall 2.2s cubic-bezier(.3,.6,.5,1) forwards}
+@keyframes fall{0%{opacity:1;transform:translate(0,0) rotate(0)}85%{opacity:1}100%{opacity:0;transform:translate(var(--dx),330px) rotate(calc(var(--r) + 540deg))}}
+#erfolge{scroll-margin-top:12px}
+
 </style>
 </head>
 <body>
@@ -592,6 +626,31 @@ const EXERCISES = [
     tip:'Unterarme auf der Bank, nur das Handgelenk bewegen.' },
 ];
 
+// Zitate für die Startseite. a = Person (null = verbreiteter Gym-Spruch), o = Original, x = Zusatz
+const QUOTES = [
+  { q: 'Die letzten drei, vier Wiederholungen lassen den Muskel wachsen.', o: 'The last three or four reps is what makes the muscle grow.', a: 'Arnold Schwarzenegger', x: '7× Mr. Olympia' },
+  { q: 'Der schwerste Teil des Trainings ist hinzugehen. Der Rest ist Wiederholung.', a: null },
+  { q: 'Das Eisen lügt dich nie an.', o: 'The Iron never lies to you.', a: 'Henry Rollins', x: '„Iron and the Soul“, 1994' },
+  { q: 'Disziplin schlägt Motivation. Motivation kommt und geht – Gewohnheit bleibt.', a: null },
+  { q: 'Reizen, nicht zerstören.', o: 'Stimulate, don’t annihilate.', a: 'Lee Haney', x: '8× Mr. Olympia' },
+  { q: 'Fortschritt, nicht Perfektion.', a: null },
+  { q: 'Light weight, baby!', a: 'Ronnie Coleman', x: '8× Mr. Olympia, vor schweren Sätzen' },
+  { q: 'Kein Training bereut man – nur das ausgelassene.', a: null },
+  { q: 'Starke Menschen sind schwerer umzubringen als schwache – und ganz allgemein nützlicher.', o: 'Strong people are harder to kill than weak people, and more useful in general.', a: 'Mark Rippetoe', x: 'Kraft-Coach, „Starting Strength“' },
+  { q: 'Muskeln wachsen in der Pause. Erholung ist Teil des Trainings.', a: null },
+  { q: 'Bewegung ist der König, Ernährung die Königin. Zusammen ergeben sie ein Königreich.', o: 'Exercise is king. Nutrition is queen. Put them together and you’ve got a kingdom.', a: 'Jack LaLanne', x: 'Fitness-Pionier' },
+  { q: 'Lass dein Ego an der Tür. Saubere Technik vor schwerem Gewicht.', a: null },
+  { q: 'Jeder will Bodybuilder sein, aber keiner will die richtig schweren Gewichte heben.', o: 'Everybody wants to be a bodybuilder, but nobody wants to lift no heavy-ass weights.', a: 'Ronnie Coleman', x: '8× Mr. Olympia' },
+  { q: 'Ein Training, das stattfindet, schlägt jeden perfekten Plan, der nie stattfindet.', a: null },
+  { q: 'Es gibt keinen besseren Weg, Schwäche zu bekämpfen, als mit Stärke.', o: 'There is no better way to fight weakness than with strength.', a: 'Henry Rollins', x: '„Iron and the Soul“, 1994' },
+  { q: 'Eine Wiederholung oder ein Kilo mehr als letztes Mal – so entsteht Fortschritt.', a: null },
+  { q: 'Never skip leg day.', a: null },
+  { q: 'Konstanz schlägt Intensität. Du musst nicht extrem sein, nur dranbleiben.', a: null },
+  { q: 'Klein anfangen ist kein Fehler. Gar nicht anfangen schon.', a: null },
+  { q: 'Stark wird man nicht an einem Tag – aber an einem Tag fängt man an.', a: null },
+  { q: 'Jede Wiederholung zählt. Auch die an Tagen, an denen du keine Lust hattest.', a: null },
+];
+
 const EX = Object.fromEntries(EXERCISES.map(e => [e.id, e]));
 
 
@@ -621,7 +680,7 @@ function deepMerge(a, b) {
 }
 function defaultSettings() {
   const base = {
-    sets: 3, repMin: 8, repMax: 12, rest: 90, duration: 30, perWeek: 4, core: true, anim: true,
+    sets: 3, repMin: 8, repMax: 12, rest: 90, duration: 30, perWeek: 4, core: true, anim: true, quotes: true,
     bw: 80, age: 40, height: 183, sex: 'm', name: '', exp: 'wieder', goal: 'muskel', split: 'auto', warmup: false, setupDone: true,
     place: 'home', places: defaultPlaces(),
   };
@@ -1054,6 +1113,124 @@ function setsPerMuscle(wos, from, to = Infinity) {
 }
 function doneSets(w) { return (w.items || []).reduce((a, it) => a + (it.sets || []).filter(s => s.done).length, 0); }
 
+// ---------- Erfolge ----------
+// Bestwert einer Übung in einem Training (wie im Abschluss-Fenster): Wdh bei Körpergewicht/Zeit, sonst geschätztes 1RM
+function bestOf(ex, sets) {
+  const d = (sets || []).filter(s => s.done);
+  if (!d.length) return 0;
+  return ['body', 'time'].includes(ex.load) ? Math.max(...d.map(s => s.r || 0)) : Math.max(...d.map(s => e1rm(s.w || 0, s.r || 0)));
+}
+// Neue Bestwerte in einem Training gegenüber allen früheren (erstes Mal zählt nicht)
+function prsIn(w, wos) {
+  const t0 = Date.parse(w.start), out = [];
+  for (const it of w.items || []) {
+    const ex = EX[it.id]; if (!ex) continue;
+    let before = -1;
+    for (const x of wos || []) {
+      if (x.id === w.id || !(Date.parse(x.start) < t0)) continue;
+      for (const j of x.items || []) if (j.id === it.id) before = Math.max(before, bestOf(ex, j.sets));
+    }
+    if (before > 0 && bestOf(ex, it.sets) > before + 1e-9) out.push(it.id);
+  }
+  return out;
+}
+function prCount(wos) {
+  const best = {}; let n = 0;
+  for (const w of sortedWorkouts(wos)) for (const it of w.items || []) {
+    const ex = EX[it.id]; if (!ex) continue;
+    const b = bestOf(ex, it.sets); if (!b) continue;
+    if (best[it.id] > 0 && b > best[it.id] + 1e-9) n++;
+    best[it.id] = Math.max(best[it.id] || 0, b);
+  }
+  return n;
+}
+// Wochenziel-Serien: cur = laufende Serie (die aktuelle Woche zählt mit, sobald sie erfüllt ist,
+// sonst bleibt die Serie der Vorwoche bestehen), best = längste Serie, weeks = Wochen mit erreichtem Ziel
+function weekStreaks(wos, goal, now = Date.now()) {
+  goal = Math.max(1, goal || 1);
+  const cnt = new Map();
+  for (const w of wos || []) { const t = Date.parse(w.start); if (!isFinite(t)) continue; const k = weekStart(t); cnt.set(k, (cnt.get(k) || 0) + 1); }
+  const cur = weekStart(now);
+  const first = cnt.size ? Math.min(...cnt.keys()) : cur;
+  const list = []; for (let k = cur; k >= first && list.length < 1500; k = weekStart(k - 1)) list.push(k);
+  list.reverse();
+  let run = 0, best = 0, weeks = 0;
+  for (const k of list) {
+    if ((cnt.get(k) || 0) >= goal) { run++; weeks++; best = Math.max(best, run); }
+    else if (k !== cur) run = 0;
+  }
+  return { cur: run, best, weeks, thisWeek: (cnt.get(cur) || 0) >= goal, n: cnt.get(cur) || 0 };
+}
+function trainingStats(wos, st, now = Date.now()) {
+  const ws = sortedWorkouts(wos), bw = (st && st.bw) || 0;
+  const o = { n: ws.length, sets: 0, vol: 0, hours: 0, pr: prCount(ws), early: 0, late: 0, back: 0, allm: 0 };
+  let prev = null; const weeks = new Set();
+  for (const w of ws) {
+    const t = Date.parse(w.start); if (!isFinite(t)) continue;
+    o.sets += doneSets(w); o.vol += workoutVolume(w, bw);
+    if (w.end) o.hours += Math.min(3, Math.max(0, (Date.parse(w.end) - t) / H));
+    const h = new Date(t).getHours();
+    if (h >= 4 && h < 7) o.early = 1;
+    if (h >= 21 || h < 3) o.late = 1;
+    if (prev != null && t - prev >= 14 * DAY) o.back = 1;
+    prev = t; weeks.add(weekStart(t));
+  }
+  for (const k of weeks) {
+    const spm = setsPerMuscle(ws, k, weekStart(k + 8 * DAY));
+    if (Object.values(spm).every(v => v >= 1)) { o.allm = 1; break; }
+  }
+  const sk = weekStreaks(ws, st && st.perWeek, now);
+  o.gw = sk.weeks; o.streak = sk.best; o.curStreak = sk.cur;
+  o.hours = Math.floor(o.hours * 10) / 10;
+  return o;
+}
+// k = Kennzahl aus trainingStats, g = Ziel, c = Kategorie (Farbe und Abzeichen)
+const MILESTONES = [
+  { id: 'w1', k: 'n', g: 1, c: 'tr', t: 'Erster Schritt', d: 'Das erste Training abgeschlossen' },
+  { id: 'w5', k: 'n', g: 5, c: 'tr', t: 'Dranbleiber', d: '5 Trainings abgeschlossen' },
+  { id: 'w10', k: 'n', g: 10, c: 'tr', t: 'Zweistellig', d: '10 Trainings abgeschlossen' },
+  { id: 'w25', k: 'n', g: 25, c: 'tr', t: 'Gewohnheitstier', d: '25 Trainings abgeschlossen' },
+  { id: 'w50', k: 'n', g: 50, c: 'tr', t: 'Halbe Hundert', d: '50 Trainings abgeschlossen' },
+  { id: 'w100', k: 'n', g: 100, c: 'tr', t: 'Club 100', d: '100 Trainings abgeschlossen' },
+  { id: 'w200', k: 'n', g: 200, c: 'tr', t: 'Eisern', d: '200 Trainings abgeschlossen' },
+  { id: 'g1', k: 'gw', g: 1, c: 'wk', t: 'Wochenziel', d: 'Zum ersten Mal das Wochenziel geschafft' },
+  { id: 's4', k: 'streak', g: 4, c: 'wk', t: 'Ein Monat am Stück', d: '4 Wochen in Folge das Wochenziel geschafft' },
+  { id: 's8', k: 'streak', g: 8, c: 'wk', t: 'Zwei Monate', d: '8 Wochen in Folge das Wochenziel geschafft' },
+  { id: 's12', k: 'streak', g: 12, c: 'wk', t: 'Ein Quartal', d: '12 Wochen in Folge das Wochenziel geschafft' },
+  { id: 's26', k: 'streak', g: 26, c: 'wk', t: 'Halbes Jahr', d: '26 Wochen in Folge das Wochenziel geschafft' },
+  { id: 'v1', k: 'vol', g: 1000, c: 'vol', t: 'Kleinwagen', d: '1 Tonne bewegt – so viel wie ein Kleinwagen' },
+  { id: 'v6', k: 'vol', g: 6000, c: 'vol', t: 'Elefant', d: '6 Tonnen bewegt – so schwer wie ein Elefantenbulle' },
+  { id: 'v40', k: 'vol', g: 40000, c: 'vol', t: 'Sattelzug', d: '40 Tonnen bewegt – ein voll beladener Sattelzug' },
+  { id: 'v150', k: 'vol', g: 150000, c: 'vol', t: 'Blauwal', d: '150 Tonnen bewegt – so viel wie ein großer Blauwal' },
+  { id: 'v400', k: 'vol', g: 400000, c: 'vol', t: 'Jumbojet', d: '400 Tonnen bewegt – ein vollgetankter Jumbojet' },
+  { id: 'p1', k: 'pr', g: 1, c: 'pr', t: 'Neuer Bestwert', d: 'Den ersten persönlichen Rekord aufgestellt' },
+  { id: 'p10', k: 'pr', g: 10, c: 'pr', t: 'Rekordjäger', d: '10 persönliche Rekorde aufgestellt' },
+  { id: 'p50', k: 'pr', g: 50, c: 'pr', t: 'Rekordmaschine', d: '50 persönliche Rekorde aufgestellt' },
+  { id: 'x250', k: 'sets', g: 250, c: 'fl', t: 'Satz für Satz', d: '250 Sätze erledigt' },
+  { id: 'x1000', k: 'sets', g: 1000, c: 'fl', t: 'Tausender', d: '1000 Sätze erledigt' },
+  { id: 'h10', k: 'hours', g: 10, c: 'fl', t: 'Gut investiert', d: '10 Stunden trainiert' },
+  { id: 'h50', k: 'hours', g: 50, c: 'fl', t: 'Hingabe', d: '50 Stunden trainiert' },
+  { id: 'allm', k: 'allm', g: 1, c: 'sp', t: 'Rundum', d: 'Alle 14 Muskelgruppen in einer Woche trainiert' },
+  { id: 'early', k: 'early', g: 1, c: 'sp', t: 'Frühaufsteher', d: 'Ein Training vor 7 Uhr begonnen' },
+  { id: 'late', k: 'late', g: 1, c: 'sp', t: 'Nachteule', d: 'Ein Training nach 21 Uhr begonnen' },
+  { id: 'back', k: 'back', g: 1, c: 'sp', t: 'Comeback', d: 'Nach mindestens 2 Wochen Pause wieder eingestiegen' },
+];
+function milestones(wos, st, now = Date.now()) {
+  const o = trainingStats(wos, st, now);
+  // Serien: erreicht zählt die beste Serie, der Fortschritt zeigt die laufende
+  return MILESTONES.map(m => { const v = o[m.k] || 0, done = v >= m.g; return { ...m, done, cur: done ? m.g : Math.min(m.k === 'streak' ? o.curStreak : v, m.g) }; });
+}
+// Nächster erreichbarer Erfolg: der mit dem größten Fortschritt (Sonder-Erfolge ausgenommen)
+function nextMilestone(ms) {
+  const open = ms.filter(m => !m.done && m.c !== 'sp');
+  const seen = new Set(), first = open.filter(m => !seen.has(m.k) && seen.add(m.k));
+  return first.sort((a, b) => b.cur / b.g - a.cur / a.g)[0] || null;
+}
+function newMilestones(before, after) {
+  const was = new Set(before.filter(m => m.done).map(m => m.id));
+  return after.filter(m => m.done && !was.has(m.id));
+}
+
 function weekStart(t) { const d = new Date(t); d.setHours(0, 0, 0, 0); const wd = (d.getDay() + 6) % 7; d.setDate(d.getDate() - wd); return d.getTime(); }
 
 function fmt(n) { return n == null ? '–' : String(round2(n)).replace('.', ','); }
@@ -1485,6 +1662,7 @@ const ICON = {
   del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
   info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
+  flame: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.5 2.5c.6 3.2-1.2 4.9-2.8 6.6C8.1 10.8 6.5 12.6 6.5 15.4a5.5 5.5 0 0 0 11 0c0-2.3-1-4-2.2-5.4-.2 1.5-.9 2.6-2 3.1.6-3.7-.2-7.4-.8-10.6z"/></svg>',
   shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3c5 0 7 10 12 10h3M3 17h3c2 0 3.3-1.6 4.5-3.5M14 8.5C15.2 7.6 16.5 7 18 7h3M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>',
 };
 
@@ -1650,9 +1828,10 @@ function weekStrip() {
   const ws = weekStart(Date.now()), on = new Set();
   for (const w of S.workouts) { const t = Date.parse(w.start); if (t >= ws) on.add((new Date(t).getDay() + 6) % 7); }
   const td = (new Date().getDay() + 6) % 7, n = S.workouts.filter(w => Date.parse(w.start) >= ws).length;
-  const goal = S.settings.perWeek;
+  const goal = S.settings.perWeek, sk = weekStreaks(S.workouts, goal), nx = nextMilestone(milestones(S.workouts, S.settings));
   return `<div class="week"><div class="days">${WD.map((d, i) => `<div class="day${on.has(i) ? ' on' : ''}${i === td ? ' today' : ''}">${d}<i></i></div>`).join('')}</div>
-    <div class="wk-t"><b>${n}</b> von ${goal} Trainings diese Woche${n >= goal ? ' – Ziel erreicht' : ''}</div></div>`;
+    <div class="wk-t"><b>${n}</b> von ${goal} Trainings diese Woche${n >= goal ? ' – Ziel erreicht' : ''}${sk.cur >= 2 ? `<span class="streak">${ICON.flame}${sk.cur} Wochen in Folge</span>` : ''}</div>
+    ${nx ? `<button class="wk-ms" data-act="msgo">${badge(nx, 'xs')}<span><b>Nächster Erfolg: ${esc(nx.t)}</b><small>${esc(msRemain(nx))}</small></span><i style="--p:${Math.round(100 * nx.cur / nx.g)}%;--c:${MS_COL[nx.c]}"></i></button>` : ''}</div>`;
 }
 function stepper(act, data, val, unit, cls = '') {
   return `<div class="stp ${cls}"><button class="sb" data-act="${act}" ${data} data-d="-1" aria-label="weniger">−</button><span class="sv">${esc(val)}${unit ? `<small>${esc(unit)}</small>` : ''}</span><button class="sb" data-act="${act}" ${data} data-d="1" aria-label="mehr">+</button></div>`;
@@ -1679,6 +1858,7 @@ function viewToday() {
   const doneToday = S.workouts.filter(w => dayKey(Date.parse(w.start)) === today());
   const st = S.settings, fn = p && p.focus && p.focus !== 'auto' ? FOCUS[p.focus].n : '', sp = SPLITS[st.split];
   let h = `<div class="date">${st.name ? 'Hallo ' + esc(st.name) + ' · ' : ''}${esc(fmtLong(now))}</div><h1>${doneToday.length ? 'Nächstes Training' + (fn ? ': ' + esc(fn) : '') : fn ? 'Heute: ' + esc(fn) : 'Dein Training heute'}</h1>${sp && sp.seq ? `<div class="muted" style="margin:-4px 0 8px">Plan: ${esc(sp.n)}${sp.seq.length > 1 ? ' · Tag ' + (sp.seq.indexOf(p && p.focus) + 1 || 1) + ' von ' + sp.seq.length : ''}</div>` : ''}${weekStrip()}`;
+  if (st.quotes !== false) h += quoteCard();
   if (APP_PWA && !isStandalone() && !st.installHint) h += `<div class="banner soft"><b>Als App installieren:</b> In Safari unten auf <b>Teilen</b> tippen (Quadrat mit Pfeil) und <b>„Zum Home-Bildschirm“</b> wählen. Dann startet die App ohne Browserleiste und funktioniert auch offline.<br><button class="link" data-act="hidehint">Ausblenden</button></div>`;
   if (doneToday.length) {
     const w = doneToday[doneToday.length - 1];
@@ -1695,6 +1875,76 @@ function viewToday() {
   h += `<ol class="plan">${p.items.map((it, i) => planCard(it, i)).join('')}</ol>`;
   h += `<button class="btn ghost" data-act="addsheet" data-ctx="plan">+ Übung hinzufügen</button>`;
   return h;
+}
+function quoteCard() {
+  const day = Math.round(new Date(today() + 'T12:00:00').getTime() / 864e5);
+  const q = QUOTES[((day + (U.qShift || 0)) % QUOTES.length + QUOTES.length) % QUOTES.length];
+  return `<button class="quote" data-act="quote" aria-label="Nächstes Zitat"><span class="qt">${esc(q.q)}</span>${q.o && q.o !== q.q ? `<span class="qo">${esc(q.o)}</span>` : ''}<span class="qa">${q.a ? '– ' + esc(q.a) + (q.x ? ', ' + esc(q.x) : '') : 'Gym-Weisheit'}</span><span class="qn" aria-hidden="true">${ICON.shuffle}</span></button>`;
+}
+// ---------- Erfolge ----------
+const MS_COL = { tr: 'var(--acc)', wk: '#df6f12', vol: '#2c78c0', pr: '#b8860b', fl: '#1d9255', sp: '#7a50c6' };
+const MS_GLYPH = {
+  early: '<circle cx="32" cy="28" r="5"/><path d="M32 17.5v3M32 35.5v3M21.5 28h3M39.5 28h3M24.6 20.6l2.1 2.1M37.3 33.3l2.1 2.1M24.6 35.4l2.1-2.1M37.3 22.7l2.1-2.1"/>',
+  late: '<path d="M35 18.5a9.5 9.5 0 1 0 7.5 13.2A7.6 7.6 0 0 1 35 18.5z"/><path d="M41 19.5v3M39.5 21h3"/>',
+  allm: '<circle cx="32" cy="18.5" r="2.6"/><path d="M24 24.5h16M32 24.5v6M32 30.5l-4.2 8M32 30.5l4.2 8"/>',
+  back: '<path d="M40.5 23.5a9 9 0 1 0 1.2 8"/><path d="M41.5 17.5v6.3h-6.3"/>',
+};
+function msLabel(m) {
+  switch (m.c) {
+    case 'tr': return [String(m.g), m.g === 1 ? 'TRAINING' : 'TRAININGS'];
+    case 'wk': return m.k === 'gw' ? ['1.', 'WOCHENZIEL'] : [String(m.g), 'WOCHEN'];
+    case 'vol': return [m.g / 1000 + ' t', 'BEWEGT'];
+    case 'pr': return m.g === 1 ? ['1.', 'REKORD'] : [String(m.g), 'REKORDE'];
+    case 'fl': return [String(m.g), m.k === 'sets' ? 'SÄTZE' : 'STUNDEN'];
+  }
+  return [null, { allm: '14 MUSKELN', early: 'VOR 7 UHR', late: 'NACH 21 UHR', back: 'COMEBACK' }[m.k] || ''];
+}
+function badge(m, cls = '') {
+  const col = MS_COL[m.c] || 'var(--acc)', [big, small] = msLabel(m), C = 2 * Math.PI * 29;
+  const p = m.done ? 1 : Math.max(0, Math.min(1, m.cur / m.g)), fg = m.done ? '#fff' : 'var(--mut)';
+  const fs = !big ? 0 : big.length <= 2 ? 22 : big.length <= 3 ? 19 : 16;
+  return `<svg class="badge ${cls}${m.done ? ' on' : ''}" viewBox="0 0 64 64" aria-hidden="true">
+    <circle cx="32" cy="32" r="29" fill="none" stroke="${m.done ? col : 'var(--line)'}" stroke-width="4"/>
+    ${!m.done && p > 0 ? `<circle cx="32" cy="32" r="29" fill="none" stroke="${col}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(p * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 32 32)"/>` : ''}
+    <circle cx="32" cy="32" r="24" fill="${m.done ? col : 'var(--card2)'}"/>
+    ${m.done ? '<circle cx="32" cy="32" r="21" fill="none" stroke="#fff" stroke-opacity=".4" stroke-width="1.2"/>' : ''}
+    ${big ? `<text x="32" y="35" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="${fs}" fill="${fg}">${esc(big)}</text>` : `<g fill="none" stroke="${fg}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${MS_GLYPH[m.k] || ''}</g>`}
+    <text x="32" y="45.5" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="600" font-size="${small.length > 9 ? 5.6 : 6.3}" letter-spacing=".3" fill="${fg}">${esc(small)}</text></svg>`;
+}
+function msRemain(m) {
+  const r = m.g - m.cur;
+  if (m.done) return m.d;
+  switch (m.k) {
+    case 'n': return 'noch ' + pl(r, 'Training', 'Trainings');
+    case 'gw': return 'Schaff dein Wochenziel von ' + pl(S.settings.perWeek, 'Training', 'Trainings');
+    case 'streak': return m.cur ? `${m.cur} von ${m.g} Wochen in Folge – noch ${pl(r, 'Woche', 'Wochen')}` : `${m.g} Wochen in Folge das Wochenziel schaffen`;
+    case 'vol': return 'noch ' + (r >= 1000 ? fmt(Math.ceil(r / 100) / 10) + ' t' : Math.ceil(r) + ' kg') + ' bewegen';
+    case 'pr': return 'noch ' + pl(r, 'Bestwert', 'Bestwerte');
+    case 'sets': return 'noch ' + pl(r, 'Satz', 'Sätze');
+    case 'hours': return 'noch ' + fmt(Math.ceil(r * 10) / 10) + ' Std. Training';
+  }
+  return m.d;
+}
+function confetti(n = 28) {
+  const cols = ['var(--acc)', '#df6f12', '#2c78c0', '#b8860b', '#1d9255', '#7a50c6'];
+  let h = '';
+  for (let i = 0; i < n; i++) {
+    const r = hashStr('c' + i), l = r % 100, d = (r >> 8) % 60 / 100, rot = (r >> 4) % 360, dx = ((r >> 12) % 80) - 40, w = 6 + (r >> 16) % 5;
+    h += `<i style="left:${l}%;background:${cols[i % cols.length]};width:${w}px;height:${w * 1.6}px;animation-delay:${d}s;--r:${rot}deg;--dx:${dx}px"></i>`;
+  }
+  return `<div class="confetti" aria-hidden="true">${h}</div>`;
+}
+function viewMilestones(ms) {
+  const done = ms.filter(m => m.done), open = ms.filter(m => !m.done);
+  const shown = U.msAll ? ms : [...done, ...open.filter(m => m.c !== 'sp').sort((a, b) => b.cur / b.g - a.cur / a.g).slice(0, Math.max(3, 8 - done.length % 4))];
+  return `<h3 id="erfolge">Erfolge <span class="muted" style="font-weight:500">${done.length} von ${ms.length}</span></h3>
+    <div class="msgrid">${shown.map(m => `<button class="ms${m.done ? ' on' : ''}" data-act="msinfo" data-id="${m.id}">${badge(m)}<b>${esc(m.t)}</b><small>${m.done ? 'geschafft' : esc(msShort(m))}</small></button>`).join('')}</div>
+    ${shown.length < ms.length || U.msAll ? `<button class="link" data-act="msall" style="margin:6px 0 4px">${U.msAll ? 'Weniger anzeigen' : 'Alle ' + ms.length + ' Erfolge anzeigen'}</button>` : ''}`;
+}
+function msShort(m) {
+  if (m.c === 'sp') return 'noch offen';
+  if (m.k === 'vol') return (m.cur >= 1000 ? fmt(Math.floor(m.cur / 100) / 10) + ' t' : Math.round(m.cur) + ' kg') + ' / ' + m.g / 1000 + ' t';
+  return fmt(m.cur) + ' / ' + m.g;
 }
 function warmupCard() {
   const first = S.plan && S.plan.items[0] && EX[S.plan.items[0].id];
@@ -1774,7 +2024,9 @@ function viewHistory() {
   const t = v => v >= 1000 ? fmt(Math.round(v / 100) / 10) + ' t' : v + ' kg';
   let h = `<div class="date">Alle Trainings</div><h1>Verlauf</h1>
     <div class="stats s4"><div class="stat"><b>${ws.length}</b><span>Trainings</span></div><div class="stat"><b>${wk}</b><span>diese Woche</span></div><div class="stat"><b>${esc(t(vol4))}</b><span>bewegt in 4 Wochen</span></div><div class="stat"><b>${kcal4}</b><span>kcal in 4 Wochen*</span></div></div>`;
-  if (!ws.length) return h + `<div class="empty">Noch keine Trainings. Starte dein erstes unter „Heute“.</div>`;
+  const ms = milestones(S.workouts, S.settings);
+  if (!ws.length) return h + `<div class="empty">Noch keine Trainings. Starte dein erstes unter „Heute“.</div>` + viewMilestones(ms);
+  h += viewMilestones(ms);
   // Volumen der letzten 8 Wochen
   const weeks = Array.from({ length: 8 }, (_, i) => { const a = wk0 - (7 - i) * 7 * 864e5, b = a + 7 * 864e5; return { a, v: ws.filter(w => { const x = Date.parse(w.start); return x >= a && x < b; }).reduce((s2, w) => s2 + workoutVolume(w, bw), 0) }; });
   const mx = Math.max(1, ...weeks.map(x => x.v));
@@ -1845,6 +2097,7 @@ function viewSettings() {
     ${row('perWeek', 'Trainings pro Woche', 'dein Wochenziel', st.perWeek, '×')}
     ${tg('core', 'core', 'Bauchübung zum Abschluss', 'mit 2 Sätzen, wenn der Bauch erholt ist', st.core)}
     ${tg('anim', 'anim', 'Übungen animieren', 'Figuren machen die Bewegung vor', st.anim !== false)}
+    ${tg('quotes', 'quotes', 'Zitat des Tages', 'Motivation auf der Startseite', st.quotes !== false)}
   </div>
   <h3>Übungen</h3><div class="panel"><button class="set tgrow" data-act="lib"><span class="lb">Alle Übungen verwalten<small>${nPref} bevorzugt · ${nBlock} gesperrt · ${nSets} mit eigener Satzzahl</small></span><span class="link">Öffnen →</span></button></div>
   <h3>Trainingsorte und Geräte</h3>
@@ -1993,18 +2246,16 @@ function addList(list, rec) {
 function sheetDone(sh) {
   const w = S.workouts.find(x => x.id === sh.wid);
   if (!w) return '';
-  const prs = [];
-  for (const it of w.items) {
-    const ex = EX[it.id], prev = historyFor(it.id, S.workouts.filter(x => x.id !== w.id && Date.parse(x.start) < Date.parse(w.start)));
-    if (!prev.length) continue;
-    const best = sets => ['body', 'time'].includes(ex.load) ? Math.max(...sets.filter(s => s.done).map(s => s.r)) : Math.max(...sets.filter(s => s.done).map(s => e1rm(s.w || 0, s.r)));
-    const before = Math.max(...prev.map(x => best(x.sets)));
-    if (best(it.sets) > before + 1e-9) prs.push(ex.n);
-  }
-  return `<div class="sh"><h2>Stark gemacht!</h2><button class="x" data-act="close" aria-label="Schließen">×</button></div>
+  const prs = prsIn(w, S.workouts).map(id => EX[id].n);
+  const nm = (sh.ms || []).map(id => MILESTONES.find(m => m.id === id)).filter(Boolean);
+  const heads = ['Stark gemacht!', 'Erledigt!', 'Sauber durchgezogen!', 'Das sitzt!', 'Gut gemacht!', 'Wieder ein Stück stärker!'];
+  const nx = nextMilestone(milestones(S.workouts, S.settings));
+  return `${nm.length || prs.length ? confetti(nm.length ? 34 : 18) : ''}<div class="sh"><h2>${esc(nm.length ? (nm.length === 1 ? 'Neuer Erfolg!' : nm.length + ' neue Erfolge!') : heads[hashStr(w.id) % heads.length])}</h2><button class="x" data-act="close" aria-label="Schließen">×</button></div>
+    ${nm.map((m, i) => `<div class="msnew" style="animation-delay:${0.1 + i * 0.15}s">${badge({ ...m, done: true, cur: m.g }, 'big')}<div><b>${esc(m.t)}</b><span>${esc(m.d)}</span></div></div>`).join('')}
     <div class="stats s4" style="margin-top:12px"><div class="stat"><b>${Math.max(1, Math.round((Date.parse(w.end) - Date.parse(w.start)) / 6e4))}</b><span>Minuten</span></div><div class="stat"><b>${doneSets(w)}</b><span>Sätze</span></div><div class="stat"><b>${workoutVolume(w, S.settings.bw)}</b><span>kg bewegt</span></div><div class="stat"><b>${workoutKcal(w, S.settings.bw, S.settings.rest)}</b><span>kcal (geschätzt)</span></div></div>
-    ${prs.length ? `<p><span class="pr">Neue Bestwerte:</span> ${esc(prs.join(', '))}</p>` : ''}
+    ${prs.length ? `<p><span class="pr">${prs.length === 1 ? 'Neuer Bestwert' : prs.length + ' neue Bestwerte'}:</span> ${esc(prs.join(', '))}</p>` : ''}
     <p class="muted">${esc(weekLine())}</p>
+    ${nx ? `<div class="wk-ms static">${badge(nx, 'xs')}<span><b>Als Nächstes: ${esc(nx.t)}</b><small>${esc(msRemain(nx))}</small></span><i style="--p:${Math.round(100 * nx.cur / nx.g)}%;--c:${MS_COL[nx.c]}"></i></div>` : ''}
     <div class="rowbtns"><button class="btn pri" data-act="close">Fertig</button></div>`;
 }
 function weekLine() {
@@ -2106,10 +2357,13 @@ function finishSession() {
   const ses = S.session, end = new Date().toISOString();
   const items = ses.items.filter(it => it.sets.some(s => s.done)).map(it => ({ id: it.id, target: it.target, sets: it.sets.filter(s => s.done).map(s => { const o = { w: s.w, r: s.r, done: true }; if (typeof s.rir === 'number') o.rir = s.rir; return o; }) }));
   const w = { id: ses.id, start: ses.start, end, focus: ses.focus, place: ses.place || 'home', items };
+  const msBefore = milestones(S.workouts, S.settings);
   S.workouts.push(w); saveWorkout(w);
+  const fresh = newMilestones(msBefore, milestones(S.workouts, S.settings)).map(m => m.id);
   S.session = null; U.timer = null; U.effort = null; releaseWake();
   newPlan(nextFocus(S), false, false); touch();
-  U.sheet = { type: 'done', wid: w.id };
+  U.sheet = { type: 'done', wid: w.id, ms: fresh };
+  if (fresh.length) try { if (NATIVE) NATIVE.vibrate(160); else if (navigator.vibrate) navigator.vibrate([80, 60, 160]); } catch { /* egal */ }
   render(); window.scrollTo(0, 0);
 }
 function propagate(it, k, field, oldV, newV) {
@@ -2242,6 +2496,11 @@ const actions = {
     render(); if (!U.sheet) toast(SPLITS[d.v].seq ? `Neuer Plan: ${SPLITS[d.v].n}. Nächstes Training: ${FOCUS[nextFocus(S)].n}.` : 'Der Plan richtet sich jetzt nur nach deiner Erholung.');
   },
   warmup: () => { S.settings.warmup = !S.settings.warmup; save('state'); render(); },
+  quote: () => { U.qShift = (U.qShift || 0) + 1; render(); },
+  quotes: () => { S.settings.quotes = S.settings.quotes === false; save('state'); render(); },
+  msgo: () => { U.msJump = true; location.hash = '#verlauf'; },
+  msall: () => { U.msAll = !U.msAll; render(); },
+  msinfo: d => { const m = milestones(S.workouts, S.settings).find(x => x.id === d.id); if (m) toast(`${m.t}: ${m.done ? m.d + ' – geschafft!' : msRemain(m) + '.'}`); },
   hidehint: () => { S.settings.installHint = true; save('state'); render(); },
   setup: () => { U.sheet = { type: 'setup' }; renderSheet(); },
   'setup-done': () => {
@@ -2317,7 +2576,11 @@ window.hpBack = () => {
   return false;
 };
 const TABS = ['heute', 'koerper', 'verlauf', 'einstellungen'];
-function route() { const h = location.hash.slice(1); U.tab = TABS.includes(h) ? h : 'heute'; if (U.tab !== 'einstellungen') U.lib = false; U.sheet = null; render(); window.scrollTo(0, 0); }
+function route() {
+  const h = location.hash.slice(1); U.tab = TABS.includes(h) ? h : 'heute'; if (U.tab !== 'einstellungen') U.lib = false; U.sheet = null; render(); window.scrollTo(0, 0);
+  if (U.msJump && U.tab === 'verlauf') { const el = document.getElementById('erfolge'); if (el) el.scrollIntoView({ block: 'start' }); }
+  U.msJump = false;
+}
 window.addEventListener('hashchange', route);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
