@@ -326,6 +326,14 @@ input[type=search]{width:100%;height:46px;border-radius:12px;border:1.5px solid 
 @keyframes fall{0%{opacity:1;transform:translate(0,0) rotate(0)}85%{opacity:1}100%{opacity:0;transform:translate(var(--dx),330px) rotate(calc(var(--r) + 540deg))}}
 #erfolge{scroll-margin-top:12px}
 
+/* Dropsets */
+.dropinfo{font-size:14px;font-weight:600;color:var(--acc);white-space:nowrap}
+.cact .ib.on{color:var(--acc);background:rgba(207,47,39,.1)}
+.ib svg{flex:none}
+.srow.drop .n{color:var(--acc);font-weight:700}
+.note.drophint{display:flex;gap:8px;align-items:flex-start}
+.note.drophint svg{width:18px;height:18px;flex:none;color:var(--acc);margin-top:2px}
+
 </style>
 </head>
 <body>
@@ -680,7 +688,7 @@ function deepMerge(a, b) {
 }
 function defaultSettings() {
   const base = {
-    sets: 3, repMin: 8, repMax: 12, rest: 90, duration: 30, perWeek: 4, core: true, anim: true, quotes: true,
+    sets: 3, repMin: 8, repMax: 12, rest: 90, duration: 30, perWeek: 4, core: true, anim: true, quotes: true, drops: 'off', dropN: 2,
     bw: 80, age: 40, height: 183, sex: 'm', name: '', exp: 'wieder', goal: 'muskel', split: 'auto', warmup: false, setupDone: true,
     place: 'home', places: defaultPlaces(),
   };
@@ -714,6 +722,45 @@ function setsFor(id, st, prefs) {
   return o ? o : st.sets;
 }
 
+// ---------- Dropsets ----------
+// Ein Satz bis zum Muskelversagen, dann sofort leichter weiter. Ersetzt die normalen Sätze der Übung.
+const DROP_LOADS = new Set(['pair', 'single', 'bar', 'machine', 'cable', 'band', 'free']);
+function canDrop(ex) { return !!ex && DROP_LOADS.has(ex.load) && ex.p !== 'bauch'; }
+// Zahl der Abstufungen für diese Übung (0 = normale Sätze): Einstellung pro Übung vor globaler Einstellung
+function dropFor(id, st, prefs) {
+  const ex = EX[id]; if (!canDrop(ex)) return 0;
+  const n = Math.max(1, Math.min(3, st.dropN || 2)), p = prefs && prefs[id] ? prefs[id].drop : undefined;
+  if (p === true) return n;
+  if (p === false) return 0;
+  if (st.drops === 'all') return ex.load === 'bar' ? 0 : n;
+  if (st.drops === 'iso') return ex.c ? 0 : n;
+  return 0;
+}
+// Gewichte und Wdh-Vorschläge der Abstufungen: je ca. 22 % leichter, mindestens eine Stufe
+function dropTargets(ex, w, r, n, st, hist) {
+  const opts = weightOptions(ex.load, curPlace(st)), out = [];
+  const lastDrops = hist && hist[0] ? hist[0].sets.filter(x => x.d && x.done) : [];
+  let cw = w;
+  for (let k = 1; k <= n; k++) {
+    // nächstes verfügbares Gewicht an 78 %, aber mindestens ca. 8 % leichter
+    const cand = opts.filter(o => o <= cw * 0.92 + 1e-9);
+    let nw = cand.length ? cand.reduce((b, o) => Math.abs(o - cw * 0.78) < Math.abs(b - cw * 0.78) - 1e-9 ? o : b) : stepDown(opts, cw);
+    if (!(nw < cw - 1e-9)) break;
+    const prev = lastDrops.find(x => x.d === k);
+    out.push({ w: nw, r: prev ? prev.r : Math.max(3, Math.round((r || 10) * [0, 0.5, 0.4, 0.35][k])) });
+    cw = nw;
+  }
+  return out;
+}
+// Dropset auf eine Empfehlung anwenden (n weglassen = Einstellung, 0 = aus)
+function applyDrop(out, ex, st, prefs, hist, n) {
+  if (n == null) n = dropFor(ex.id, st, prefs);
+  const drops = n && out.w != null && canDrop(ex) ? dropTargets(ex, out.w, out.r, n, st, hist) : [];
+  if (!drops.length) { if (out.drop) { out.drop = 0; delete out.drops; out.sets = setsFor(ex.id, st, prefs); } return out; }
+  out.drop = drops.length; out.drops = drops; out.sets = 1;
+  if (out.note) out.note = out.note.replace('in jedem Satz', 'im Hauptsatz');
+  return out;
+}
 function coreSets(id, st, prefs) { return (prefs && prefs[id] && prefs[id].sets) || Math.min(2, st.sets); }
 
 // ---------- Gewichte ----------
@@ -832,6 +879,9 @@ function recoveryState(wos, now) {
 function unitOf(ex) { return ex.load === 'time' ? 's' : ex.load === 'band' ? 'Stufe' : ex.load === 'body' ? 'Wdh' : 'kg'; }
 
 function recommend(ex, hist, st, prefs, now, lastAny) {
+  return applyDrop(recommendBase(ex, hist, st, prefs, now, lastAny), ex, st, prefs, hist);
+}
+function recommendBase(ex, hist, st, prefs, now, lastAny) {
   const sets = setsFor(ex.id, st, prefs);
   const { repMin, repMax } = st;
   const out = { id: ex.id, sets, w: null, r: null, est: false, note: '' };
@@ -895,12 +945,15 @@ function mulberry32(a) {
 function dayKey(t) { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function hashStr(s) { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 
-function exSeconds(ex, sets, st) {
-  const work = ex.load === 'time' ? (ex.start || 30) + 10 : 40;
-  return sets * (work * (UNI.has(ex.id) ? 2 : 1) + st.rest) + 30;
+function exSeconds(ex, sets, st, drop = 0) {
+  const work = (ex.load === 'time' ? (ex.start || 30) + 10 : 40) * (UNI.has(ex.id) ? 2 : 1);
+  // Dropset: Hauptsatz, je Abstufung kürzerer Satz + Umstecken, nur eine Pause
+  if (drop) return work + drop * (work * 0.6 + 12) + st.rest + 30;
+  return sets * (work + st.rest) + 30;
 }
+function exTime(e, st, prefs) { const dn = dropFor(e.id, st, prefs); return exSeconds(e, dn ? 1 : setsFor(e.id, st, prefs), st, dn); }
 function planMinutes(items, st) {
-  return Math.round(items.reduce((a, it) => a + exSeconds(EX[it.id], it.sets, st), 0) / 60);
+  return Math.round(items.reduce((a, it) => a + exSeconds(EX[it.id], it.sets, st, it.drop || 0), 0) / 60);
 }
 
 function lastWorkoutId(wos) { const s = sortedWorkouts(wos); return s.length ? s[s.length - 1].id : null; }
@@ -981,7 +1034,7 @@ function pickInto(sel, cands, ctx, st) {
       if (sc !== null && sc > bs) { bs = sc; best = e; }
     }
     if (!best) break;
-    const t = exSeconds(best, setsFor(best.id, st, ctx.prefs), st);
+    const t = exTime(best, st, ctx.prefs);
     if (sel.chosen.length >= 2 && sel.total + t > sel.budget + 90) { skip.add(best.id); continue; }
     sel.total += t; claim(sel, best, ctx); added.push(best);
   }
@@ -1014,7 +1067,7 @@ function generatePlan(S, { focus = 'auto', seed = 1, now = Date.now() } = {}) {
         const sc = (scoreEx(e, { ...ctx, Pp: { ...ctx.Pp, [e.p]: Math.max(ctx.Pp[e.p], 0.3) } }, 0) ?? -9) + (e.c ? 0.3 : 0);
         if (sc > bs) { bs = sc; best = e; }
       }
-      if (best) { sel.total += exSeconds(best, setsFor(best.id, st, prefs), st); claim(sel, best, ctx); }
+      if (best) { sel.total += exTime(best, st, prefs); claim(sel, best, ctx); }
     }
     // danach eher Oberkörper/Arme auffüllen, damit es nicht beinlastig wird
     for (const m of ['quadrizeps', 'gesaess', 'beinbeuger', 'waden']) ctx.Pp[m] *= 0.5;
@@ -1025,7 +1078,7 @@ function generatePlan(S, { focus = 'auto', seed = 1, now = Date.now() } = {}) {
   if (core) ordered.push(core);
   const lastAny = ctx.sw.length ? Date.parse(ctx.sw[ctx.sw.length - 1].start) : null;
   const items = ordered.map(e => recommend(e, historyFor(e.id, wos), st, prefs, now, lastAny));
-  if (core) items[items.length - 1].sets = coreSets(core.id, st, prefs);
+  if (core && !items[items.length - 1].drop) items[items.length - 1].sets = coreSets(core.id, st, prefs);
   return { date: dayKey(now), focus, seed, items, edited: false, basis: lastWorkoutId(wos), removed: [], place: st.place };
 }
 
@@ -1035,7 +1088,7 @@ function fillPlan(S, plan, now = Date.now()) {
   const st = S.settings, wos = S.workouts || [];
   const ctx = planContext(S, plan.focus || 'auto', plan.seed || 1, now);
   const sel = { chosen: [], groups: new Set(), perM: {}, total: 0, budget: st.duration * 60, exclude: plan.removed || [] };
-  for (const it of plan.items) { const e = EX[it.id]; if (!e) continue; sel.total += exSeconds(e, it.sets, st); claim(sel, e, ctx); }
+  for (const it of plan.items) { const e = EX[it.id]; if (!e) continue; sel.total += exSeconds(e, it.sets, st, it.drop || 0); claim(sel, e, ctx); }
   const added = pickInto(sel, candidates(S, plan.focus || 'auto'), ctx, st);
   if (!added.length) return 0;
   const lastAny = ctx.sw.length ? Date.parse(ctx.sw[ctx.sw.length - 1].start) : null;
@@ -1094,7 +1147,7 @@ function workoutKcal(w, bw, rest = 90) {
   const rated = sets.filter(s => typeof s.rir === 'number'), hard = rated.filter(s => s.rir <= 1).length;
   const met = rated.length >= 3 && hard / rated.length >= 0.5 ? 6.0 : 3.5;
   const actual = w.end ? (Date.parse(w.end) - Date.parse(w.start)) / 6e4 : 0;
-  const plausible = sets.length * (40 + rest) / 60 + 5;
+  const plausible = sets.reduce((a, s) => a + (s.d ? 25 : 40 + rest), 0) / 60 + 5;
   const min = Math.max(1, Math.min(actual || plausible, plausible, 150));
   return Math.round(met * 3.5 * bw / 200 * min);
 }
@@ -1662,6 +1715,7 @@ const ICON = {
   del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
   info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
+  drop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h6v4h5v4h5"/><path d="m17 16 3-3 1 1"/><path d="M4 19h16"/></svg>',
   flame: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.5 2.5c.6 3.2-1.2 4.9-2.8 6.6C8.1 10.8 6.5 12.6 6.5 15.4a5.5 5.5 0 0 0 11 0c0-2.3-1-4-2.2-5.4-.2 1.5-.9 2.6-2 3.1.6-3.7-.2-7.4-.8-10.6z"/></svg>',
   shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3c5 0 7 10 12 10h3M3 17h3c2 0 3.3-1.6 4.5-3.5M14 8.5C15.2 7.6 16.5 7 18 7h3M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>',
 };
@@ -1795,6 +1849,10 @@ const placeEq = () => place().eq;
 const musName = m => (MUSCLES[m] || {}).n || m;
 
 function rxText(ex, it) {
+  if (it.drop && it.drops) {
+    const u = ex.load === 'band' ? '' : ' kg', fw = w => ex.load === 'band' ? 'Stufe ' + esc(w) : fmt(w);
+    return `<b>Dropset</b> <span class="u">·</span> <b>${esc(it.r)}</b> <span class="u">Wdh mit</span> <b>${fw(it.w)}</b><span class="u">${u}</span> ${it.drops.map(x => `<span class="u">→</span> <b>${fw(x.w)}</b>`).join(' ')}<span class="u">${u}</span>`;
+  }
   const r = `<b>${esc(it.sets)}</b> <span class="u">×</span> <b>${esc(it.r)}</b> <span class="u">${ex.load === 'time' ? 's' : 'Wdh'}</span>`;
   if (ex.load === 'body' || ex.load === 'time') return r;
   if (ex.load === 'band') return r + ` <span class="u">· Band</span> <b>Stufe ${esc(it.w)}</b>`;
@@ -1841,7 +1899,7 @@ const fmtLong = t => new Date(t).toLocaleDateString('de-AT', { weekday: 'long', 
 const fmtDur = ms => { const m = Math.max(1, Math.round(ms / 6e4)); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' Min' : m + ' Min'; };
 const clock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
 function setsSummary(ex, sets) {
-  return sets.filter(s => s.done !== false).map(s => ex.load === 'body' ? `${s.r}` : ex.load === 'time' ? `${s.r} s` : ex.load === 'band' ? `St.${s.w}×${s.r}` : `${fmt(s.w)}×${s.r}`).join(' · ');
+  return sets.filter(s => s.done !== false).map(s => (s.d ? '↓' : '') + (ex.load === 'body' ? `${s.r}` : ex.load === 'time' ? `${s.r} s` : ex.load === 'band' ? `St.${s.w}×${s.r}` : `${fmt(s.w)}×${s.r}`)).join(' · ');
 }
 
 // ---------- Ansichten ----------
@@ -1961,7 +2019,8 @@ function planCard(it, i) {
     ${pt ? `<span class="pt">${esc(pt)}</span>` : ''}
     ${it.est ? '<span class="est">Startwert – bitte anpassen</span>' : ''}</span>
   </button>
-  <div class="cact">${stepper('psets', `data-i="${i}"`, it.sets, it.sets === 1 ? 'Satz' : 'Sätze', 'sm')}<span class="sp"></span>
+  <div class="cact">${it.drop ? stepper('pdropn', `data-i="${i}"`, it.drop, it.drop === 1 ? 'Drop' : 'Drops', 'sm') : stepper('psets', `data-i="${i}"`, it.sets, it.sets === 1 ? 'Satz' : 'Sätze', 'sm')}<span class="sp"></span>
+    ${canDrop(ex) && it.w != null ? `<button class="ib${it.drop ? ' on' : ''}" data-act="pdrop" data-i="${i}" aria-pressed="${!!it.drop}" aria-label="Dropset ${it.drop ? 'aus' : 'ein'}">${ICON.drop}<span>Drop</span></button>` : ''}
     <button class="ib" data-act="swapsheet" data-ctx="plan" data-i="${i}" aria-label="Übung tauschen">${ICON.swap}<span>Tauschen</span></button>
     <button class="ib" data-act="premove" data-i="${i}" aria-label="Übung entfernen">${ICON.del}</button></div></li>`;
 }
@@ -1984,7 +2043,8 @@ function sessCard(it, i) {
   const rows = it.sets.map((s, k) => {
     const wF = weighted ? `<div class="fld"><button data-act="sw" data-i="${i}" data-k="${k}" data-d="-1" aria-label="weniger Gewicht">−</button><input inputmode="decimal" aria-label="${ex.load === 'band' ? 'Bandstufe' : 'Gewicht in kg'}" data-inp="w" data-i="${i}" data-k="${k}" value="${esc(fmt(s.w))}"><button data-act="sw" data-i="${i}" data-k="${k}" data-d="1" aria-label="mehr Gewicht">+</button></div>` : '<div></div>';
     const rF = `<div class="fld"><button data-act="sr" data-i="${i}" data-k="${k}" data-d="-1" aria-label="weniger">−</button><input inputmode="numeric" aria-label="${ex.load === 'time' ? 'Sekunden' : 'Wiederholungen'}" data-inp="r" data-i="${i}" data-k="${k}" value="${esc(s.r)}"><button data-act="sr" data-i="${i}" data-k="${k}" data-d="1" aria-label="mehr">+</button></div>`;
-    let row = `<div class="srow${s.done ? ' done' : ''}"><span class="n">${k + 1}</span>${weighted ? wF + rF : rF.replace('class="fld"', 'class="fld span2"')}<button class="chk" data-act="check" data-i="${i}" data-k="${k}" aria-label="Satz ${k + 1} ${s.done ? 'zurücksetzen' : 'erledigt'}">${ICON.check}</button></div>`;
+    const nr = it.sets.slice(0, k + 1).filter(x => !x.d).length;
+    let row = `<div class="srow${s.done ? ' done' : ''}${s.d ? ' drop' : ''}"><span class="n">${s.d ? '↓' : nr}</span>${weighted ? wF + rF : rF.replace('class="fld"', 'class="fld span2"')}<button class="chk" data-act="check" data-i="${i}" data-k="${k}" aria-label="${s.d ? 'Abstufung ' + s.d : 'Satz ' + nr} ${s.done ? 'zurücksetzen' : 'erledigt'}">${ICON.check}</button></div>`;
     if (s.done && U.effort && U.effort[0] === i && U.effort[1] === k) {
       row += `<div class="eff"><span>Wie war's?</span>${[[4, 'Leicht'], [2, 'Gut'], [1, 'Hart'], [0, 'Max']].map(([v, l]) => `<button data-act="rir" data-i="${i}" data-k="${k}" data-v="${v}" aria-pressed="${s.rir === v}">${l}</button>`).join('')}</div>`;
     }
@@ -1992,10 +2052,11 @@ function sessCard(it, i) {
   }).join('');
   const w = it.sets.find(s => !s.done) || it.sets[it.sets.length - 1];
   const fig = ['pair', 'single', 'bar'].includes(ex.load) && w ? `<div class="fig">${dumbbell(w.w, ex.load)}</div>` : '';
-  return `<article class="card sess" id="ex-${i}"><div class="hd"><button data-act="exsheet" data-ctx="session" data-i="${i}"><span class="ename">${esc(ex.n)}</span><br><span class="emus">${esc(musName(ex.p))} · Ziel ${esc(it.target.sets)} × ${esc(it.target.r)}${ex.load === 'time' ? ' s' : ''}${weighted ? ' · ' + (ex.load === 'band' ? 'Stufe ' + esc(it.target.w) : fmt(it.target.w) + ' kg') : ''}</span></button>${fig}</div>
+  return `<article class="card sess" id="ex-${i}"><div class="hd"><button data-act="exsheet" data-ctx="session" data-i="${i}"><span class="ename">${esc(ex.n)}</span><br><span class="emus">${esc(musName(ex.p))} · ${it.drop ? 'Dropset' : 'Ziel ' + esc(it.target.sets) + ' ×'} ${esc(it.target.r)}${ex.load === 'time' ? ' s' : it.drop ? ' Wdh' : ''}${weighted ? ' · ' + (ex.load === 'band' ? 'Stufe ' + esc(it.target.w) : fmt(it.target.w) + ' kg') : ''}</span></button>${fig}</div>
     ${it.note ? `<div class="note">${esc(it.note)}</div>` : ''}
+    ${it.drop ? `<div class="note drophint">${ICON.drop}<span>Ersten Satz bis zum Muskelversagen, dann <b>ohne Pause</b> leichter weiter${['pair', 'single', 'bar'].includes(ex.load) ? ' – Scheiben sofort umstecken' : ''}. Jede Abstufung wieder so viele Wdh wie möglich.</span></div>` : ''}
     <div class="sets"><div class="srow hdr"><span>Satz</span>${weighted ? `<span>${ex.load === 'band' ? 'Bandstufe' : ex.load === 'pair' ? 'kg je Hantel' : ex.load === 'bar' ? 'kg gesamt' : 'kg'}</span>` : ''}<span${weighted ? '' : ' class="span2"'}>${ex.load === 'time' ? 'Sekunden' : 'Wdh'}</span><span></span></div>${rows}</div>
-    <div class="sact"><button class="ib" data-act="addset" data-i="${i}">+ Satz</button><button class="ib" data-act="rmset" data-i="${i}">− Satz</button><span style="flex:1"></span><button class="ib" data-act="exsheet" data-ctx="session" data-i="${i}" aria-label="Details">${ICON.info}</button></div></article>`;
+    <div class="sact"><button class="ib" data-act="addset" data-i="${i}">+ ${it.drop ? 'Abstufung' : 'Satz'}</button><button class="ib" data-act="rmset" data-i="${i}">− ${it.drop ? 'Abstufung' : 'Satz'}</button><span style="flex:1"></span><button class="ib" data-act="exsheet" data-ctx="session" data-i="${i}" aria-label="Details">${ICON.info}</button></div></article>`;
 }
 
 function viewBody() {
@@ -2090,6 +2151,8 @@ function viewSettings() {
   </div>
   <h3>Training</h3><div class="panel">
     ${row('sets', 'Sätze pro Übung', 'Standard – pro Übung änderbar', st.sets, st.sets === 1 ? 'Satz' : 'Sätze')}
+    <div class="set col"><span class="lb">Dropsets<small>Ein Satz bis zum Muskelversagen, dann sofort leichter weiter. Ersetzt die normalen Sätze einer Übung und braucht etwa die halbe Zeit. Langhantel-Übungen bleiben bei „Alle“ normal.</small></span>${seg('drops', 'drops', [['off', 'Aus'], ['iso', 'Isolationsübungen'], ['all', 'Alle mit Gewicht']], st.drops || 'off')}</div>
+    ${st.drops && st.drops !== 'off' ? row('dropN', 'Abstufungen pro Dropset', 'jede ca. 20–25 % leichter', st.dropN || 2, '×') : ''}
     ${row('repMin', 'Wiederholungen ab', 'unteres Ende des Bereichs', st.repMin, 'Wdh')}
     ${row('repMax', 'Wiederholungen bis', 'wird erreicht → Gewicht rauf', st.repMax, 'Wdh')}
     ${row('rest', 'Pause zwischen Sätzen', 'Timer startet nach jedem Satz', clock(st.rest * 1000), 'Min')}
@@ -2192,11 +2255,12 @@ function sheetEx(sh) {
     <div class="exmus">${BODY(mf, 'mini')}<div class="mleg"><b>Trainierte Muskeln</b><span><i style="background:var(--acc)"></i>${esc(musName(ex.p))}</span>${ex.s.length ? `<span><i style="background:var(--ld22)"></i>${esc(ex.s.map(musName).join(', '))}</span>` : ''}</div></div>
     <div class="tip">${esc(ex.tip)}</div><a class="link" href="${yt}" target="_blank" rel="noopener">Ausführung auf YouTube ansehen ↗</a>`;
   if (it && sh.ctx === 'plan') {
-    h += `<h3>Heute</h3>${it.note ? `<p class="muted" style="margin:0 0 8px">${esc(it.note)}</p>` : ''}<div class="set"><span class="lb">Sätze</span>${stepper('psets', `data-i="${sh.i}"`, it.sets, '')}</div>
+    h += `<h3>Heute</h3>${it.note ? `<p class="muted" style="margin:0 0 8px">${esc(it.note)}</p>` : ''}${it.drop ? `<div class="set"><span class="lb">Dropset<small>${esc(it.drops.map(x => (ex.load === 'band' ? 'Stufe ' + x.w : fmt(x.w) + ' kg')).join(' → '))}</small></span><span class="dropinfo">1 Satz + ${pl(it.drop, 'Abstufung', 'Abstufungen')}</span></div>` : `<div class="set"><span class="lb">Sätze</span>${stepper('psets', `data-i="${sh.i}"`, it.sets, '')}</div>`}
       <div class="set"><span class="lb">${ex.load === 'time' ? 'Sekunden' : 'Wiederholungen'}</span>${stepper('preps', `data-i="${sh.i}"`, it.r, '')}</div>
       ${['body', 'time'].includes(ex.load) ? '' : `<div class="set"><span class="lb">${ex.load === 'band' ? 'Bandstufe' : 'Gewicht'}${plateText(it.w, ex.load) ? `<small>${esc(plateText(it.w, ex.load))}</small>` : ''}</span>${stepper('pw', `data-i="${sh.i}"`, ex.load === 'band' ? it.w : fmt(it.w), ex.load === 'band' ? '' : 'kg')}</div>`}`;
   }
   h += `<h3>Sätze für diese Übung – immer</h3><div class="seg" role="group">${[0, 1, 2, 3, 4, 5].map(n => `<button data-act="psetsdef" data-id="${id}" data-v="${n}" aria-pressed="${(p.sets || 0) === n}">${n ? n : 'Standard (' + S.settings.sets + ')'}</button>`).join('')}</div>
+    ${canDrop(ex) ? `<h3>Dropset für diese Übung</h3><div class="seg" role="group">${[['', 'Wie eingestellt'], ['1', 'Immer'], ['0', 'Nie']].map(([v, l]) => `<button data-act="pdropdef" data-id="${id}" data-v="${v}" aria-pressed="${(p.drop === true ? '1' : p.drop === false ? '0' : '') === v}">${l}</button>`).join('')}</div>` : ''}
     <h3>Im Plan</h3><div class="seg st" role="group">${[['', 'Normal'], ['pref', 'Bevorzugen'], ['block', 'Sperren']].map(([v, l]) => `<button data-act="pst" data-id="${id}" data-v="${v}" aria-pressed="${(p.st || '') === v}">${l}</button>`).join('')}</div>`;
   if (!hasEq(ex, placeEq())) h += `<p class="muted">Am Ort „${esc(place().n)}“ fehlt dafür: ${esc(ex.eq.filter(q => q === 'dip' ? !hasEq({ eq: ['dip'] }, placeEq()) : !placeEq()[q]).map(q => q === 'dip' ? 'Dip-Aufsatz, Station oder Barren' : EQUIPMENT[q]).join(', '))}.</p>`;
   if (sh.ctx === 'plan' || (sh.ctx === 'session' && it && !it.sets.some(s => s.done))) {
@@ -2345,17 +2409,19 @@ function toast(msg, label, fn) {
 }
 
 // ---------- Aktionen ----------
+// Abstufungen nach geändertem Gewicht oder Wdh-Ziel neu berechnen
+function redrop(it) { if (it.drop) applyDrop(it, EX[it.id], S.settings, S.prefs, historyFor(it.id, S.workouts), it.drop); }
 function clampSets(n) { return Math.max(1, Math.min(8, n)); }
 function setPref(id, patch) {
   const p = { ...(S.prefs[id] || {}), ...patch };
-  if (!p.st) delete p.st; if (!p.sets) delete p.sets;
+  if (!p.st) delete p.st; if (!p.sets) delete p.sets; if (p.drop == null) delete p.drop;
   if (Object.keys(p).length) S.prefs[id] = p; else delete S.prefs[id];
   save('state');
 }
 function confirmBox(title, text, ok, onOk, danger) { U.sheet = { type: 'confirm', title, text, ok, onOk, danger }; renderSheet(); }
 function finishSession() {
   const ses = S.session, end = new Date().toISOString();
-  const items = ses.items.filter(it => it.sets.some(s => s.done)).map(it => ({ id: it.id, target: it.target, sets: it.sets.filter(s => s.done).map(s => { const o = { w: s.w, r: s.r, done: true }; if (typeof s.rir === 'number') o.rir = s.rir; return o; }) }));
+  const items = ses.items.filter(it => it.sets.some(s => s.done)).map(it => ({ id: it.id, target: it.target, sets: it.sets.filter(s => s.done).map(s => { const o = { w: s.w, r: s.r, done: true }; if (typeof s.rir === 'number') o.rir = s.rir; if (s.d) o.d = s.d; return o; }) }));
   const w = { id: ses.id, start: ses.start, end, focus: ses.focus, place: ses.place || 'home', items };
   const msBefore = milestones(S.workouts, S.settings);
   S.workouts.push(w); saveWorkout(w);
@@ -2374,14 +2440,14 @@ const actions = {
   focus: d => { newPlan(d.v); render(); },
   reroll: () => { newPlan(S.plan ? S.plan.focus : 'auto', true); render(); },
   psets: d => {
-    const it = S.plan.items[+d.i]; it.sets = clampSets(it.sets + +d.d); S.plan.edited = true; touch();
+    const it = S.plan.items[+d.i]; if (it.drop) return; it.sets = clampSets(it.sets + +d.d); S.plan.edited = true; touch();
     const add = +d.d < 0 ? refill() : 0;
     render();
     const ex = EX[it.id];
     toast(`${ex.n}: ${pl(it.sets, 'Satz', 'Sätze')} heute${add ? ` – dafür ${pl(add, 'Übung', 'Übungen')} ergänzt` : ''}.`, 'Immer so', () => { setPref(it.id, { sets: it.sets }); toast(`Gemerkt: immer ${it.sets} ${it.sets === 1 ? 'Satz' : 'Sätze'} bei ${ex.n}.`); });
   },
-  preps: d => { const it = S.plan.items[+d.i], ex = EX[it.id]; it.r = Math.max(1, it.r + +d.d * (ex.load === 'time' ? 5 : 1)); it.est = false; S.plan.edited = true; touch(); render(); },
-  pw: d => { const it = S.plan.items[+d.i], ex = EX[it.id], o = weightOptions(ex.load, place()); it.w = +d.d > 0 ? stepUp(o, it.w) : stepDown(o, it.w); it.est = false; S.plan.edited = true; touch(); render(); },
+  preps: d => { const it = S.plan.items[+d.i], ex = EX[it.id]; it.r = Math.max(1, it.r + +d.d * (ex.load === 'time' ? 5 : 1)); it.est = false; redrop(it); S.plan.edited = true; touch(); render(); },
+  pw: d => { const it = S.plan.items[+d.i], ex = EX[it.id], o = weightOptions(ex.load, place()); it.w = +d.d > 0 ? stepUp(o, it.w) : stepDown(o, it.w); it.est = false; redrop(it); S.plan.edited = true; touch(); render(); },
   premove: d => { const [it] = S.plan.items.splice(+d.i, 1); S.plan.removed = [...(S.plan.removed || []), it.id]; S.plan.edited = true; U.sheet = null; touch(); render(); },
   fill: () => { const n = refill(); render(); toast(n ? `${pl(n, 'Übung', 'Übungen')} ergänzt.` : 'Keine weitere Übung passt in die Zeit.'); },
   gset: d => {
@@ -2389,6 +2455,36 @@ const actions = {
     st[k] = Math.max(R[0], Math.min(R[1], st[k] + +d.d * R[2]));
     save('state'); replanAfterSettings(); render();
     toast(`Neu geplant: ${pl(S.plan.items.length, 'Übung', 'Übungen')} mit ${pl(st.sets, 'Satz', 'Sätzen')} in ${st.duration} Min.`);
+  },
+  pdrop: d => {
+    const i = +d.i, old = S.plan.items[i], ex = EX[old.id], on = !old.drop, before = old.sets;
+    const it = { ...old };
+    applyDrop(it, ex, S.settings, S.prefs, historyFor(it.id, S.workouts), on ? (S.settings.dropN || 2) : 0);
+    if (on && !it.drop) return toast('Mit dem verfügbaren Gewicht ist hier kein Dropset möglich.');
+    if (!on) it.sets = setsFor(it.id, S.settings, S.prefs);
+    S.plan.items[i] = it; S.plan.edited = true; touch();
+    const add = on ? refill() : 0;
+    render();
+    const msg = on ? `${ex.n}: Dropset statt ${pl(before, 'Satz', 'Sätzen')}${add ? ` – dafür ${pl(add, 'Übung', 'Übungen')} ergänzt` : ''}.` : `${ex.n}: wieder ${pl(it.sets, 'normaler Satz', 'normale Sätze')}.`;
+    toast(msg, 'Immer so', () => { setPref(it.id, { drop: on }); toast(on ? `Gemerkt: ${ex.n} immer als Dropset.` : `Gemerkt: ${ex.n} nie als Dropset.`); });
+  },
+  pdropn: d => {
+    const it = S.plan.items[+d.i], want = Math.max(1, Math.min(3, it.drop + +d.d));
+    if (want === it.drop) return;
+    applyDrop(it, EX[it.id], S.settings, S.prefs, historyFor(it.id, S.workouts), want);
+    S.plan.edited = true; touch(); render();
+    if (it.drop < want) toast('Leichter geht es mit dem verfügbaren Gewicht nicht.');
+  },
+  pdropdef: d => {
+    const v = d.v === '' ? undefined : d.v === '1';
+    setPref(d.id, { drop: v });
+    if (S.plan && !S.session) S.plan.items.forEach((x, i) => { if (x.id === d.id) { const it = { ...x }; applyDrop(it, EX[x.id], S.settings, S.prefs, historyFor(x.id, S.workouts)); if (!it.drop) it.sets = setsFor(x.id, S.settings, S.prefs); S.plan.items[i] = it; } });
+    touch(); refill(); render();
+    toast(v === true ? `${EX[d.id].n} ab jetzt immer als Dropset.` : v === false ? `${EX[d.id].n} nie als Dropset.` : `${EX[d.id].n} folgt wieder der Einstellung.`);
+  },
+  drops: d => {
+    S.settings.drops = d.v; save('state'); replanAfterSettings(); render();
+    toast(d.v === 'off' ? 'Dropsets aus – wieder normale Sätze.' : `Dropsets ${d.v === 'iso' ? 'für Isolationsübungen' : 'für alle Übungen mit Gewicht'} – neu geplant: ${pl(S.plan.items.length, 'Übung', 'Übungen')}.`);
   },
   psetsdef: d => {
     const n = +d.v; setPref(d.id, { sets: n });
@@ -2427,23 +2523,45 @@ const actions = {
   },
   check: d => {
     initAudio();
-    const it = S.session.items[+d.i], s = it.sets[+d.k];
+    const it = S.session.items[+d.i], k = +d.k, s = it.sets[k];
     s.done = !s.done;
-    if (s.done) { U.effort = [+d.i, +d.k]; startRest(); } else { delete s.rir; U.effort = null; }
+    if (!s.done) { delete s.rir; U.effort = null; }
+    else if (it.drop) {
+      // Dropset: bis zum Versagen, keine Bewertung; Pause erst nach der letzten Abstufung
+      s.rir = 0; U.effort = null;
+      const nx = it.sets.find((x, j) => j > k && !x.done && x.d);
+      if (nx) { U.timer = null; renderTimer(true); const ex = EX[it.id]; toast(`Sofort weiter: ${ex.load === 'band' ? 'Bandstufe ' + nx.w : fmt(nx.w) + ' kg'} – so viele Wdh wie möglich.`); }
+      else startRest();
+    } else { U.effort = [+d.i, k]; startRest(); }
     touch(); render();
   },
   rir: d => { const s = S.session.items[+d.i].sets[+d.k]; s.rir = s.rir === +d.v ? undefined : +d.v; if (s.rir === undefined) delete s.rir; touch(); render(); },
   sw: d => {
     const it = S.session.items[+d.i], ex = EX[it.id], s = it.sets[+d.k], o = weightOptions(ex.load, place()), old = s.w;
-    s.w = +d.d > 0 ? stepUp(o, s.w || 0) : stepDown(o, s.w || 0); propagate(it, +d.k, 'w', old, s.w); touch(); render();
+    s.w = +d.d > 0 ? stepUp(o, s.w || 0) : stepDown(o, s.w || 0); propagate(it, +d.k, 'w', old, s.w);
+    if (it.drop && !s.d) { const open = it.sets.filter(x => x.d && !x.done), dt = dropTargets(ex, s.w, s.r, open.length, S.settings); open.forEach((x, j) => { if (dt[j]) x.w = dt[j].w; }); }
+    touch(); render();
   },
   sr: d => {
     const it = S.session.items[+d.i], ex = EX[it.id], s = it.sets[+d.k], old = s.r;
     s.r = Math.max(0, (s.r || 0) + +d.d * (ex.load === 'time' ? 5 : 1)); propagate(it, +d.k, 'r', old, s.r); touch(); render();
   },
-  addset: d => { const it = S.session.items[+d.i], l = it.sets[it.sets.length - 1] || { w: it.target.w, r: it.target.r }; it.sets.push({ w: l.w, r: l.r, done: false }); touch(); render(); },
+  addset: d => {
+    const it = S.session.items[+d.i], l = it.sets[it.sets.length - 1] || { w: it.target.w, r: it.target.r };
+    if (it.drop) {
+      const nx = dropTargets(EX[it.id], l.w, l.r, 1, S.settings)[0];
+      if (!nx) return toast('Leichter geht es nicht mehr.');
+      it.sets.push({ w: nx.w, r: Math.max(2, Math.round(l.r * 0.8)), done: false, d: it.sets.filter(x => x.d).length + 1 }); it.drop = it.sets.filter(x => x.d).length;
+    } else it.sets.push({ w: l.w, r: l.r, done: false });
+    touch(); render();
+  },
   rmset: d => {
     const it = S.session.items[+d.i]; if (it.sets.length <= 1) return;
+    if (it.drop) {
+      let j = -1; for (let k = it.sets.length - 1; k >= 0; k--) if (it.sets[k].d && !it.sets[k].done) { j = k; break; }
+      if (j < 0) return toast('Erledigte Abstufungen bleiben stehen.');
+      it.sets.splice(j, 1); it.drop = it.sets.filter(x => x.d).length; touch(); render(); return;
+    }
     let j = -1; for (let k = it.sets.length - 1; k >= 0; k--) if (!it.sets[k].done) { j = k; break; }
     it.sets.splice(j >= 0 ? j : it.sets.length - 1, 1); touch(); render();
   },
@@ -2467,7 +2585,7 @@ const actions = {
   toastgo: () => { const f = U.toast && U.toast.fn; U.toast = null; $('#toast').innerHTML = ''; if (f) f(); },
   set: d => {
     const st = S.settings, k = d.k, dir = +d.d;
-    const R = { sets: [1, 6, 1], repMin: [1, 30, 1], repMax: [2, 40, 1], rest: [15, 300, 15], duration: [10, 120, 5], perWeek: [1, 7, 1], bw: [30, 200, 0.5], age: [12, 95, 1], height: [120, 220, 1], 'inv.handle': [0, 10, 0.5], 'inv.p5': [0, 20, 1], 'inv.p25': [0, 20, 1], 'inv.p125': [0, 20, 1], 'inv.maxSide': [1, 10, 1], 'pl.dbMin': [0.5, 20, 0.5], 'pl.dbMax': [5, 80, 1], 'pl.dbStep': [0.5, 5, 0.5], 'pl.bar': [5, 25, 2.5], 'pl.mStep': [1, 10, 0.5] }[k];
+    const R = { sets: [1, 6, 1], repMin: [1, 30, 1], repMax: [2, 40, 1], rest: [15, 300, 15], duration: [10, 120, 5], perWeek: [1, 7, 1], bw: [30, 200, 0.5], age: [12, 95, 1], height: [120, 220, 1], 'inv.handle': [0, 10, 0.5], 'inv.p5': [0, 20, 1], 'inv.p25': [0, 20, 1], 'inv.p125': [0, 20, 1], 'inv.maxSide': [1, 10, 1], 'pl.dbMin': [0.5, 20, 0.5], 'pl.dbMax': [5, 80, 1], 'pl.dbStep': [0.5, 5, 0.5], 'pl.bar': [5, 25, 2.5], 'pl.mStep': [1, 10, 0.5], dropN: [1, 3, 1] }[k];
     const ep = st.places[U.editPlace && st.places[U.editPlace] ? U.editPlace : st.place];
     const [obj, key] = k.startsWith('inv.') ? [ep.inv, k.slice(4)] : k.startsWith('pl.') ? [ep, k.slice(3)] : [st, k];
     obj[key] = Math.max(R[0], Math.min(R[1], Math.round((obj[key] + dir * R[2]) * 100) / 100));
@@ -2539,7 +2657,9 @@ const actions = {
   }, true),
 };
 function sessItem(it) {
-  return { id: it.id, note: it.note, target: { w: it.w, r: it.r, sets: it.sets }, sets: Array.from({ length: it.sets }, () => ({ w: it.w, r: it.r, done: false })) };
+  const sets = Array.from({ length: it.sets }, () => ({ w: it.w, r: it.r, done: false }));
+  if (it.drop && it.drops) it.drops.forEach((x, k) => sets.push({ w: x.w, r: x.r, done: false, d: k + 1 }));
+  return { id: it.id, note: it.note, drop: it.drop && it.drops ? it.drops.length : 0, target: { w: it.w, r: it.r, sets: it.sets, drop: it.drop || 0 }, sets };
 }
 
 // ---------- Ereignisse ----------
