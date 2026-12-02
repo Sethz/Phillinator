@@ -1,5 +1,5 @@
 // Offline-Speicher: App-Dateien werden zwischengespeichert, die Seite selbst wird bei Netz immer frisch geholt.
-const C = 'phillinator-1796224362';
+const C = 'phillinator-1796225754';
 const FILES = ['./', './index.html', './manifest.webmanifest', './apple-touch-icon.png', './icon-192.png', './icon-512.png',
   './fonts/barlow-latin-400-normal.woff2', './fonts/barlow-latin-500-normal.woff2', './fonts/barlow-latin-600-normal.woff2',
   './fonts/barlow-condensed-latin-500-normal.woff2', './fonts/barlow-condensed-latin-600-normal.woff2', './fonts/barlow-condensed-latin-700-normal.woff2'];
